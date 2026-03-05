@@ -426,8 +426,29 @@
             </div>
             
             <div class="best-times">
-                <div class="best-times-title">🐟 最佳钓鱼时间</div>
+                <div class="best-times-title">🐟 今日最佳钓鱼窗口</div>
                 <div id="best-times-list"></div>
+            </div>
+            
+            <!-- 综合建议 -->
+            <div class="fishing-recommendation" id="fishing-recommendation" style="margin-top:15px;padding:15px;background:rgba(0,0,0,0.3);border-radius:10px;display:none;">
+                <div class="rec-header" style="font-size:1rem;font-weight:bold;margin-bottom:10px;color:#4fc3f7;">📋 钓鱼建议</div>
+                <div class="rec-tips" id="rec-tips"></div>
+            </div>
+            
+            <!-- 条件分析 -->
+            <div class="condition-analysis" style="margin-top:15px;">
+                <div class="analysis-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div class="analysis-item" style="background:rgba(0,0,0,0.2);padding:10px;border-radius:8px;">
+                        <div style="font-size:0.7rem;color:#888;">🌊 潮汐评分</div>
+                        <div id="tide-rating" style="font-size:1rem;font-weight:bold;">--</div>
+                    </div>
+                    <div class="analysis-item" style="background:rgba(0,0,0,0.2);padding:10px;border-radius:8px;">
+                        <div style="font-size:0.7rem;color:#888;">☁️ 天气评分</div>
+                        <div id="weather-rating" style="font-size:1rem;font-weight:bold;">--</div>
+                    </div>
+                </div>
+                <div id="weather-factors" style="margin-top:10px;font-size:0.75rem;color:#aaa;"></div>
             </div>
         </div>
     </div>
@@ -602,13 +623,51 @@
             const moonIcons = {'新月':'🌑','峨眉月':'🌒','上弦月':'🌓','盈凸月':'🌔','满月':'🌕','亏凸月':'🌖','下弦月':'🌗','残月':'🌘'};
             document.getElementById('moon-icon').textContent = moonIcons[s.moon_phase] || '🌙';
             
-            // 最佳时间
-            document.getElementById('best-times-list').innerHTML = s.best_times.map(t => `
-                <div class="time-slot">
-                    <div class="time">${t.time}</div>
-                    <div class="rating">${t.rating}</div>
-                </div>
-            `).join('');
+            // 综合钓鱼评分
+            if (data.fishing_analysis) {
+                const fa = data.fishing_analysis;
+                
+                // 更新总评分
+                const ratingEl = document.getElementById('fishing-rating');
+                ratingEl.textContent = fa.overall;
+                ratingEl.className = 'rating ' + (fa.overall === '极佳' ? 'excellent' : '');
+                
+                // 更新潮汐评分
+                if (fa.tide) {
+                    document.getElementById('tide-rating').textContent = fa.tide.rating + ' (' + fa.tide.score + '分)';
+                }
+                
+                // 更新天气评分
+                if (fa.weather) {
+                    document.getElementById('weather-rating').textContent = fa.weather.rating + ' (' + fa.weather.score + '分)';
+                    
+                    // 显示天气因素
+                    if (fa.weather.factors && fa.weather.factors.length > 0) {
+                        document.getElementById('weather-factors').innerHTML = fa.weather.factors.join('<br>');
+                    }
+                }
+                
+                // 显示建议
+                if (fa.recommendation && fa.recommendation.length > 0) {
+                    const recEl = document.getElementById('fishing-recommendation');
+                    recEl.style.display = 'block';
+                    document.getElementById('rec-tips').innerHTML = fa.recommendation.map(tip => 
+                        `<div style="margin-bottom:5px;">${tip}</div>`
+                    ).join('');
+                }
+            }
+            
+            // 最佳时间（改进版）
+            if (s.best_times && s.best_times.length > 0) {
+                document.getElementById('best-times-list').innerHTML = s.best_times.map(t => `
+                    <div class="time-slot">
+                        <div>
+                            <div class="time">${t.time} ${t.name || ''}</div>
+                        </div>
+                        <div class="rating ${t.rating === '极佳' ? 'excellent' : ''}">${t.rating}</div>
+                    </div>
+                `).join('');
+            }
         }
         
         // 获取远程访问地址

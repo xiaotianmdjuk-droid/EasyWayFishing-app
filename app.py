@@ -195,21 +195,152 @@ def get_solunar_data():
     sunrise = "06:30"
     sunset = "17:45"
     
-    # 钓鱼黄金时间（基于月亮）
-    best_times = [
-        {"time": "05:00-07:00", "rating": "极佳"},
-        {"time": "12:00-14:00", "rating": "一般"},
-        {"time": "17:00-19:00", "rating": "极佳"},
-        {"time": "21:00-23:00", "rating": "好"},
-    ]
-    
     return {
         "moon_phase": moon_phase[phase_index],
         "sunrise": sunrise,
         "sunset": sunset,
-        "best_times": best_times,
+        "best_times": calculate_best_fishing_times(moon_phase[phase_index]),
         "fishing_rating": "极佳" if phase_index in [3, 4] else "好"
     }
+
+def calculate_best_fishing_times(moon_phase):
+    """根据月相计算最佳钓鱼时间"""
+    # 月相评分
+    moon_scores = {
+        "满月": 95,      # 大潮，鱼最活跃
+        "亏凸月": 85,
+        "下弦月": 75,
+        "残月": 65,
+        "新月": 60,
+        "峨眉月": 70,
+        "上弦月": 80,
+        "盈凸月": 90,
+    }
+    moon_score = moon_scores.get(moon_phase, 70)
+    
+    # 一天中的时间段评分
+    time_periods = [
+        {"time": "05:00-07:00", "name": "黎明", "score": 95},    # 鱼最活跃
+        {"time": "07:00-09:00", "name": "早晨", "score": 90},
+        {"time": "09:00-12:00", "name": "上午", "score": 60},
+        {"time": "12:00-14:00", "name": "午间", "score": 40},
+        {"time": "14:00-17:00", "name": "下午", "score": 55},
+        {"time": "17:00-19:00", "name": "傍晚", "score": 90},   # 黄金时间
+        {"time": "19:00-21:00", "name": "黄昏", "score": 85},
+        {"time": "21:00-23:00", "name": "夜晚", "score": 70},
+    ]
+    
+    # 计算综合评分
+    results = []
+    for period in time_periods:
+        combined = (moon_score + period["score"]) / 2
+        if combined >= 85:
+            rating = "极佳"
+        elif combined >= 70:
+            rating = "好"
+        elif combined >= 50:
+            rating = "一般"
+        else:
+            rating = "较差"
+        
+        results.append({
+            "time": period["time"],
+            "name": period["name"],
+            "score": combined,
+            "rating": rating
+        })
+    
+    # 按评分排序
+    results.sort(key=lambda x: x["score"], reverse=True)
+    
+    return results[:4]  # 返回前4个最佳时段
+
+def calculate_tide_rating(tides):
+    """根据潮汐计算钓鱼评分"""
+    if not tides or len(tides) < 2:
+        return {"rating": "一般", "score": 50, "tip": "等待潮汐数据"}
+    
+    # 找高潮和低潮
+    high_tides = [t for t in tides if t.get("type") == "High"]
+    low_tides = [t for t in tides if t.get("type") == "Low"]
+    
+    if not high_tides or not low_tides:
+        # 如果没有extremes数据，分析heights
+        heights = [t.get("height", 0) for t in tides]
+        if heights:
+            max_h = max(heights)
+            min_h = min(heights)
+            tidal_range = max_h - min_h
+            
+            if tidal_range > 4:
+                return {"rating": "极佳", "score": 90, "tip": "大潮日，鱼群活跃"}
+            elif tidal_range > 2:
+                return {"rating": "好", "score": 70, "tip": "中等潮汐"}
+            else:
+                return {"rating": "一般", "score": 50, "tip": "小潮日"}
+    
+    return {"rating": "好", "score": 75, "tip": "潮汐变化利于钓鱼"}
+
+def analyze_weather_fishing(weather):
+    """分析天气对钓鱼的影响"""
+    if not weather:
+        return {"rating": "一般", "score": 50, "factors": []}
+    
+    score = 50
+    factors = []
+    
+    # 气压（气压下降鱼更活跃）
+    try:
+        pressure = int(weather.get("pressure", 1010))
+        if pressure < 1000:
+            score += 25
+            factors.append("低压系统，鱼活跃 ✅")
+        elif pressure < 1010:
+            score += 15
+            factors.append("气压适中 ✅")
+        elif pressure > 1020:
+            score -= 10
+            factors.append("高压系统，鱼不活跃 ⚠️")
+    except:
+        pass
+    
+    # 风速
+    try:
+        wind = int(weather.get("wind_speed", 10))
+        if wind < 10:
+            score += 10
+            factors.append("微风，适合钓鱼 ✅")
+        elif wind > 30:
+            score -= 15
+            factors.append("风太大，不宜出海 ⚠️")
+    except:
+        pass
+    
+    # 天气状况
+    condition = weather.get("condition", "").lower()
+    if "rain" in condition or "drizzle" in condition:
+        score += 15
+        factors.append("小雨天，鱼更活跃 ✅")
+    elif "cloud" in condition or "partly" in condition:
+        score += 10
+        factors.append("多云天适合钓鱼 ✅")
+    elif "clear" in condition and "sunny" in condition:
+        factors.append("晴天注意防晒 🌞")
+    elif "storm" in condition or "thunder" in condition:
+        score -= 30
+        factors.append("雷暴天气，不宜出海 ⚠️")
+    
+    # 评分
+    if score >= 80:
+        rating = "极佳"
+    elif score >= 60:
+        rating = "好"
+    elif score >= 40:
+        rating = "一般"
+    else:
+        rating = "较差"
+    
+    return {"rating": rating, "score": score, "factors": factors[:3]}
 
 @app.route('/')
 def index():
@@ -229,15 +360,71 @@ def get_data_by_coords():
     # 获取最近的已知位置用于天气查询
     weather_loc = find_nearest_location(lat, lon)
     
+    # 获取数据
+    tides = get_tides(weather_loc)
+    weather = get_weather(weather_loc)
+    solunar = get_solunar_data()
+    
+    # 综合分析钓鱼条件
+    tide_analysis = calculate_tide_rating(tides)
+    weather_analysis = analyze_weather_fishing(weather)
+    
+    # 综合评分
+    moon_score = 75  # 默认
+    if solunar.get("moon_phase"):
+        moon_scores = {"满月": 95, "盈凸月": 90, "上弦月": 80, "峨眉月": 70, "新月": 60, "残月": 65, "下弦月": 75, "亏凸月": 85}
+        moon_score = moon_scores.get(solunar.get("moon_phase"), 70)
+    
+    final_score = (moon_score + tide_analysis["score"] + weather_analysis["score"]) / 3
+    
+    if final_score >= 80:
+        overall_rating = "极佳"
+    elif final_score >= 65:
+        overall_rating = "好"
+    elif final_score >= 50:
+        overall_rating = "一般"
+    else:
+        overall_rating = "较差"
+    
     return jsonify({
         "location": location_name,
         "lat": lat,
         "lon": lon,
-        "tides": get_tides(weather_loc),
-        "weather": get_weather(weather_loc),
-        "solunar": get_solunar_data(),
+        "tides": tides,
+        "weather": weather,
+        "solunar": solunar,
+        "fishing_analysis": {
+            "overall": overall_rating,
+            "score": round(final_score, 0),
+            "tide": tide_analysis,
+            "weather": weather_analysis,
+            "recommendation": generate_recommendation(overall_rating, tide_analysis, weather_analysis)
+        },
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     })
+
+def generate_recommendation(overall, tide_analysis, weather_analysis):
+    """生成钓鱼建议"""
+    tips = []
+    
+    if overall == "极佳":
+        tips.append("🎣 今天是钓鱼的绝佳时机！")
+    elif overall == "好":
+        tips.append("🎣 钓鱼条件不错，可以出行")
+    elif overall == "一般":
+        tips.append("🎣 钓鱼条件一般，选择性出钓")
+    else:
+        tips.append("⚠️ 建议暂缓出钓")
+    
+    # 添加潮汐建议
+    if tide_analysis.get("tip"):
+        tips.append(f"🌊 潮汐: {tide_analysis['tip']}")
+    
+    # 添加天气建议
+    for factor in weather_analysis.get("factors", []):
+        tips.append(f"{factor}")
+    
+    return tips
 
 def find_nearest_location(lat, lon):
     """找到最近的已知位置"""
